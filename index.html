@@ -1,0 +1,138 @@
+Вот полный код с «птичкой и червяками» для копирования в твой index.html:
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sing Bird Game</title>
+<style>
+  body { margin: 0; background: #001; color: white; font-family: sans-serif; text-align: center; }
+  canvas { background: #003; display: block; margin: 0 auto; }
+  #controls { padding: 10px; }
+</style>
+</head>
+<body>
+<h1>🎤 Пой и корми птичку</h1>
+<div id="controls">
+  <input type="file" id="audioFile" accept="audio/*" />
+  <button id="startBtn">Старт</button>
+</div>
+<canvas id="game" width="800" height="400"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let birdY = 200, birdSize = 20, worms = [], score = 0, health = 100;
+
+function drawBird() {
+  ctx.fillStyle = 'yellow';
+  ctx.beginPath();
+  ctx.arc(100, birdY, birdSize, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawWorms() {
+  ctx.fillStyle = 'orange';
+  worms.forEach(w => {
+    ctx.fillRect(w.x, w.y, w.len, 10);
+  });
+}
+
+function update() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBird();
+  drawWorms();
+  worms.forEach(w => {
+    w.x -= 2;
+    if (w.x < 100 + birdSize && w.x + w.len > 100 - birdSize && Math.abs(w.y - birdY) < 15) {
+      score++;
+      birdSize += 1;
+      worms.splice(worms.indexOf(w), 1);
+    }
+    if (w.x + w.len < 0) {
+      health -= 5;
+      worms.splice(worms.indexOf(w), 1);
+    }
+  });
+  ctx.fillStyle = 'white';
+  ctx.fillText(`Очки: ${score}`, 10, 20);
+  ctx.fillText(`Здоровье: ${health}`, 10, 40);
+  requestAnimationFrame(update);
+}
+
+function spawnWorm(note) {
+  const y = 200 - (note - 60) * 5;
+  worms.push({ x: canvas.width, y: y, len: 40 });
+}
+
+// Аудио и питч-трекинг
+let audioCtx, analyser, micStream;
+async function initMic() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const source = audioCtx.createMediaStreamSource(micStream);
+  analyser = audioCtx.createAnalyser();
+  source.connect(analyser);
+  detectPitch();
+}
+
+function detectPitch() {
+  const buffer = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(buffer);
+  const autoCor = autoCorrelate(buffer, audioCtx.sampleRate);
+  if (autoCor !== -1) {
+    const note = 69 + 12 * Math.log2(autoCor / 440);
+    birdY = 200 - (note - 60) * 5;
+  }
+  requestAnimationFrame(detectPitch);
+}
+
+function autoCorrelate(buf, sampleRate) {
+  let SIZE = buf.length;
+  let sumOfSquares = 0;
+  for (let i = 0; i < SIZE; i++) {
+    let val = buf[i];
+    sumOfSquares += val * val;
+  }
+  let rms = Math.sqrt(sumOfSquares / SIZE);
+  if (rms < 0.01) return -1;
+  let r1 = 0, r2 = SIZE - 1, threshold = 0.2;
+  for (let i = 0; i < SIZE / 2; i++)
+    if (Math.abs(buf[i]) < threshold) { r1 = i; break; }
+  for (let i = 1; i < SIZE / 2; i++)
+    if (Math.abs(buf[SIZE - i]) < threshold) { r2 = SIZE - i; break; }
+  buf = buf.slice(r1, r2);
+  SIZE = buf.length;
+  let c = new Array(SIZE).fill(0);
+  for (let i = 0; i < SIZE; i++)
+    for (let j = 0; j < SIZE - i; j++)
+      c[i] = c[i] + buf[j] * buf[j+i];
+  let d = 0; while (c[d] > c[d+1]) d++;
+  let maxval = -1, maxpos = -1;
+  for (let i = d; i < SIZE; i++) {
+    if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+  }
+  let T0 = maxpos;
+  return sampleRate / T0;
+}
+
+document.getElementById('startBtn').onclick = () => {
+  initMic();
+  update();
+  setInterval(() => spawnWorm(60 + Math.floor(Math.random()*12)), 1000);
+};
+</script>
+</body>
+</html>
+
+Этот код:
+
+Рисует птичку и червяков в canvas.
+
+Управляет птичкой по высоте твоего голоса.
+
+Добавляет очки и «кормит» птичку при попадании в ноту.
+
+Уменьшает здоровье, если пропустил червяка.
+
+
